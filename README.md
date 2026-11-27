@@ -27,6 +27,7 @@ Aplicativo Android para listar, mapear e gerenciar eventos, com API própria.
 - **Categorias** (tipos de evento): listar, cadastrar, editar e excluir, com **cor e ícone** escolhidos no cadastro. Todo evento herda a cor da sua categoria, e o mapa mostra uma legenda
 - **Locais**: listar, cadastrar, editar e excluir, com latitude e longitude escolhidas no mapa ou pelo GPS
 - **Perfil** com os dados do usuário e botão **Sair**
+- **Local do evento por busca**: no cadastro do evento a pessoa digita o local e escolhe na lista (primeiro os locais já cadastrados, depois as sugestões do Google). O lugar escolhido vira um local com coordenadas e endereço. Se não encontrar, toca em **Marcar no mapa**
 - **Eventos encerrados**: a lista mostra os próximos eventos; no filtro **Encerrados** aparecem os que já passaram, marcados como **Indisponível**
 - **Denúncia**: qualquer usuário pode denunciar um evento fora das diretrizes, escolhendo o motivo
 - **Administração** (conta ADM): filtra eventos fora das diretrizes (palavras proibidas, denúncias, cadastro incompleto), **oculta** ou **exclui** qualquer evento, **bloqueia** usuários e edita a lista de palavras proibidas
@@ -42,11 +43,19 @@ A API passou por uma revisão de segurança com **34 testes de ataque automatiza
 
 ## Testes
 
-**73 testes automatizados** rodam no GitHub Actions a cada push: 56 da API (funcionalidades, segurança, administração e dados de exemplo, num PostgreSQL 16) e 17 de tela, com o app aberto num navegador em tamanho de celular. Casos de teste por critério da avaliação e como rodar: [TESTES.md](TESTES.md).
+**74 testes automatizados** rodam no GitHub Actions a cada push: 56 da API (funcionalidades, segurança, administração e dados de exemplo, num PostgreSQL 16) e 18 de tela, com o app aberto num navegador em tamanho de celular. Casos de teste por critério da avaliação e como rodar: [TESTES.md](TESTES.md).
 
 ```bash
 cd api && pip install -r requirements-dev.txt && pytest --cov=app   # 56 testes da API
 ```
+
+## Busca de lugares (Google)
+
+O campo **Local** do cadastro de evento usa a busca de lugares do Google (Places API New, `AutocompleteSuggestion`) com a mesma chave do mapa (`VITE_GOOGLE_MAPS_KEY`). A busca começa por perto de Rio Branco.
+
+- **Economia de cota:** a chave gratuita (Maps Demo Key) tem um limite diário de chamadas. O app só consulta o Google depois que a pessoa para de digitar, a partir de 3 letras, e mostra primeiro os locais já cadastrados, que não gastam cota.
+- **Reserva:** se o Google recusar (sem chave, chave inválida ou cota do dia esgotada), as sugestões passam a vir do OpenStreetMap ([Photon](https://photon.komoot.io)), que é gratuito.
+- **Sem duplicar:** escolher de novo um lugar que já está cadastrado no mesmo ponto reaproveita o local existente.
 
 ## Administração (ADM)
 

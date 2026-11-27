@@ -24,18 +24,17 @@
               <template v-else><ion-icon slot="start" :icon="locateOutline" /> Minha localização</template>
             </ion-button>
           </div>
-          <div ref="elementoMapa" class="mapa-seletor cartao" style="height: 220px" />
-          <p class="dica">Toque no mapa ou arraste o marcador para ajustar.</p>
+          <MapaSeletor ref="seletor" :latitude="numero(form.latitude)" :longitude="numero(form.longitude)" @mudar="definirPosicao" />
         </div>
 
         <div class="campo-grupo">
           <div>
             <label class="rotulo" for="lat">Latitude *</label>
-            <ion-input id="lat" v-model="form.latitude" fill="outline" inputmode="decimal" placeholder="-9.97470" @ionBlur="sincronizarMarcador" />
+            <ion-input id="lat" v-model="form.latitude" fill="outline" inputmode="decimal" placeholder="-9.97470" />
           </div>
           <div>
             <label class="rotulo" for="lng">Longitude *</label>
-            <ion-input id="lng" v-model="form.longitude" fill="outline" inputmode="decimal" placeholder="-67.80760" @ionBlur="sincronizarMarcador" />
+            <ion-input id="lng" v-model="form.longitude" fill="outline" inputmode="decimal" placeholder="-67.80760" />
           </div>
         </div>
 
@@ -57,7 +56,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInput, IonPage, IonSpinner,
@@ -68,7 +67,7 @@ import { Geolocation } from '@capacitor/geolocation'
 import { api } from '@/services/api'
 import { voltarPara } from '@/services/navegacao'
 import { avisar, avisarErro, avisarSucesso, confirmar } from '@/services/avisos'
-import { CENTRO_PADRAO, aoFalharGoogle, criarMapa } from '@/services/mapa'
+import MapaSeletor from '@/components/MapaSeletor.vue'
 
 const route = useRoute()
 const ionRouter = useIonRouter()
@@ -79,66 +78,24 @@ const form = reactive({ nome: '', latitude: '', longitude: '', endereco: '' })
 const carregando = ref(Boolean(id))
 const salvando = ref(false)
 const localizando = ref(false)
-const elementoMapa = ref(null)
-
-let mapa = null
-let marcador = null
+const seletor = ref(null)
 
 const numero = (v) => {
   const n = Number(String(v ?? '').trim().replace(',', '.'))
   return String(v ?? '').trim() === '' || !Number.isFinite(n) ? null : n
 }
 
-function definirPosicao(lat, lng, centralizar = true) {
+function definirPosicao(lat, lng) {
   form.latitude = lat.toFixed(6)
   form.longitude = lng.toFixed(6)
-  if (!mapa) return
-  if (!marcador) {
-    marcador = mapa.marcador({
-      lat,
-      lng,
-      arrastavel: true,
-      aoArrastar: (la, ln) => definirPosicao(la, ln, false),
-    })
-  } else {
-    marcador.mover(lat, lng)
-  }
-  if (centralizar) mapa.centralizar(lat, lng, Math.max(mapa.zoom(), 15))
 }
-
-function sincronizarMarcador() {
-  const lat = numero(form.latitude)
-  const lng = numero(form.longitude)
-  if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) return
-  definirPosicao(lat, lng)
-}
-
-let montando = false
-async function iniciarMapa() {
-  if (mapa || montando || !elementoMapa.value) return
-  montando = true
-  try {
-    mapa = await criarMapa(elementoMapa.value, { zoom: 13 })
-    mapa.aoClicar((lat, lng) => definirPosicao(lat, lng, false))
-    marcador = null
-    sincronizarMarcador()
-  } finally {
-    montando = false
-  }
-}
-
-// Se a chave do Google for recusada, refaz o mapa com OpenStreetMap.
-const pararDeOuvir = aoFalharGoogle(() => {
-  mapa?.destruir()
-  mapa = null
-  iniciarMapa()
-})
 
 async function usarMinhaLocalizacao() {
   localizando.value = true
   try {
     const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 15000 })
     definirPosicao(pos.coords.latitude, pos.coords.longitude)
+    seletor.value?.irPara(pos.coords.latitude, pos.coords.longitude)
   } catch {
     avisar('Não foi possível obter sua localização. Verifique se o GPS e a permissão estão ativos.')
   } finally {
@@ -154,7 +111,7 @@ onMounted(async () => {
     form.endereco = l.endereco || ''
     form.latitude = String(l.latitude)
     form.longitude = String(l.longitude)
-    sincronizarMarcador()
+    seletor.value?.irPara(l.latitude, l.longitude)
   } catch (erro) {
     avisarErro(erro)
   } finally {
@@ -162,16 +119,7 @@ onMounted(async () => {
   }
 })
 
-onIonViewDidEnter(async () => {
-  await iniciarMapa()
-  mapa?.atualizarTamanho()
-  if (!marcador && !id) mapa?.centralizar(CENTRO_PADRAO[0], CENTRO_PADRAO[1], 13)
-})
-
-onBeforeUnmount(() => {
-  pararDeOuvir()
-  mapa?.destruir()
-})
+onIonViewDidEnter(() => seletor.value?.iniciar())
 
 async function salvar() {
   const latitude = numero(form.latitude)
@@ -217,13 +165,5 @@ async function excluir() {
   --padding-end: 0;
   height: 28px;
   font-size: 13px;
-}
-.mapa-seletor {
-  height: 220px;
-}
-.dica {
-  font-size: 12px;
-  color: var(--ion-color-medium);
-  margin: 6px 2px 0;
 }
 </style>

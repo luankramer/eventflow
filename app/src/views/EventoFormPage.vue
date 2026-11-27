@@ -112,20 +112,7 @@
 
         <section class="bloco">
           <h2><ion-icon :icon="locationOutline" /> Onde *</h2>
-          <div class="rotulo-linha">
-            <span class="rotulo">Local</span>
-            <router-link to="/locais/novo" class="link-novo">+ Novo local</router-link>
-          </div>
-          <ion-select
-            v-model="form.local_id"
-            fill="outline"
-            interface="action-sheet"
-            placeholder="Selecione o local"
-            cancel-text="Cancelar"
-            :interface-options="{ header: 'Local do evento' }"
-          >
-            <ion-select-option v-for="l in locais" :key="l.id" :value="l.id">{{ l.nome }}</ion-select-option>
-          </ion-select>
+          <BuscaLocal v-model="form.local_id" :locais="locais" @criado="(l) => locais.push(l)" />
           <p class="explica">É pelo local que o evento aparece no mapa.</p>
         </section>
 
@@ -157,13 +144,14 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonDatetime, IonDatetimeButton, IonFooter, IonHeader, IonIcon,
-  IonInput, IonModal, IonPage, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToolbar,
+  IonInput, IonModal, IonPage, IonSpinner, IonTextarea, IonTitle, IonToolbar,
   onIonViewWillEnter, useIonRouter,
 } from '@ionic/vue'
 import {
   add, calendarOutline, cameraOutline, cashOutline, checkmarkCircle, documentTextOutline, ellipseOutline,
   locationOutline, pricetagsOutline, timeOutline,
 } from 'ionicons/icons'
+import BuscaLocal from '@/components/BuscaLocal.vue'
 import { corCategoria, iconeCategoria } from '@/services/cores'
 import { api } from '@/services/api'
 import { voltarPara } from '@/services/navegacao'

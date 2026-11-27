@@ -258,3 +258,30 @@ def test_adm_bloqueia_usuario_e_edita_palavras(pagina):
     expect(chip).to_be_visible()
     chip.locator("button").click()
     expect(chip).to_have_count(0)
+
+
+# ---------- Local do evento: digitar, escolher ou marcar no mapa ----------
+def test_local_do_evento_busca_cadastrados_e_marca_no_mapa(pagina):
+    pagina.route("https://photon.komoot.io/**", lambda r: r.fulfill(status=200, content_type="application/json", body='{"features":[]}'))
+    entrar(pagina)
+    pagina.goto(APP + "/eventos/novo")
+    busca = pagina.locator(".busca-local ion-searchbar input")
+    expect(busca).to_be_visible()
+    busca.fill("game")
+    expect(pagina.locator(".opcao-cadastrado")).to_have_count(1)
+    pagina.locator(".opcao-cadastrado").click()
+    expect(pagina.locator(".escolhido strong")).to_have_text("Gameleira")
+
+    # não achou na lista: marca no mapa e o local novo já fica escolhido
+    pagina.locator(".escolhido .trocar").click()
+    pagina.locator(".busca-local ion-searchbar input").fill("Quadra da Vila Acre")
+    pagina.locator(".opcao-mapa").click()
+    mapa = pagina.locator("ion-modal .mapa-seletor")
+    expect(mapa).to_be_visible()
+    expect(pagina.locator("#nome-novo-local input")).to_have_value("Quadra da Vila Acre")
+    pagina.wait_for_timeout(800)
+    mapa.click(position={"x": 160, "y": 120})
+    pagina.locator("ion-modal .usar-local").click()
+    expect(pagina.locator(".escolhido strong")).to_have_text("Quadra da Vila Acre")
+    with urllib.request.urlopen(API + "/locais") as r:
+        assert "Quadra da Vila Acre" in [l["nome"] for l in json.load(r)]

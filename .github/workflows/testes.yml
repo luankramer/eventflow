@@ -2,7 +2,7 @@
 #
 # - api: 56 testes da API (funcionalidades, segurança, administração e dados de exemplo) num PostgreSQL 16,
 #        o mesmo banco da produção, com relatório de cobertura e auditoria das dependências.
-# - app: compila o app, sobe a API com os dados de exemplo e roda 17 testes de tela
+# - app: compila o app, sobe a API com os dados de exemplo e roda 18 testes de tela
 #        num navegador Chromium em tamanho de celular, mais a auditoria das dependências.
 #        A senha de ADM abaixo vale só para o banco descartável dos testes.
 #

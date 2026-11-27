@@ -48,6 +48,17 @@ export async function criarMapa(elemento, opcoes = {}) {
   return criarMapaOsm(elemento, opcoes)
 }
 
+/** Biblioteca do Google já carregada (para a busca de lugares), ou null se não houver chave ou ela falhou. */
+export async function obterGoogle() {
+  if (!CHAVE_GOOGLE || googleFalhou) return null
+  try {
+    await carregarGoogle()
+    return window.google
+  } catch {
+    return null
+  }
+}
+
 // ================================================================= Google Maps
 function carregarGoogle() {
   if (window.google?.maps?.Map) return Promise.resolve()
