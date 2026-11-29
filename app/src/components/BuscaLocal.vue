@@ -1,7 +1,7 @@
 <template>
   <div class="busca-local">
-    <!-- Local já escolhido -->
-    <div v-if="selecionado && !buscando" class="escolhido cartao">
+    <!-- 1. Local já escolhido para o evento -->
+    <div v-if="selecionado && !buscando && !revisao" class="escolhido cartao">
       <div class="escolhido-icone"><ion-icon :icon="location" /></div>
       <div class="escolhido-texto">
         <strong>{{ selecionado.nome }}</strong>
@@ -10,13 +10,43 @@
       <ion-button fill="clear" size="small" class="trocar" @click="abrirBusca">Trocar</ion-button>
     </div>
 
-    <!-- Busca -->
+    <!-- 2. Conferência: o lugar encontrado já está salvo no EventFlow? -->
+    <div v-else-if="revisao" class="revisao cartao" :class="revisao.existente ? 'ja-salvo' : 'novo-local'">
+      <p class="selo-revisao">
+        <ion-icon :icon="revisao.existente ? checkmarkCircle : alertCircle" />
+        {{ revisao.existente ? 'Já cadastrado no EventFlow' : 'Local ainda não cadastrado' }}
+      </p>
+
+      <template v-if="revisao.existente">
+        <strong class="revisao-nome">{{ revisao.existente.nome }}</strong>
+        <span v-if="revisao.existente.endereco" class="revisao-endereco">{{ revisao.existente.endereco }}</span>
+        <ion-button expand="block" class="botao-grande usar-existente" @click="escolher(revisao.existente)">Usar este local</ion-button>
+      </template>
+
+      <template v-else>
+        <label class="rotulo" for="revisao-nome">Nome do local</label>
+        <ion-input id="revisao-nome" v-model="revisao.dados.nome" fill="outline" :maxlength="120" />
+        <label class="rotulo" for="revisao-endereco">Endereço</label>
+        <ion-input id="revisao-endereco" v-model="revisao.dados.endereco" fill="outline" :maxlength="255" placeholder="Rua, número, bairro" />
+        <p class="coordenadas">{{ revisao.dados.latitude.toFixed(5) }}, {{ revisao.dados.longitude.toFixed(5) }}</p>
+        <ion-button expand="block" class="botao-grande cadastrar-local" :disabled="salvando" @click="cadastrar(revisao.dados)">
+          <ion-spinner v-if="salvando" name="crescent" />
+          <span v-else>Cadastrar local</span>
+        </ion-button>
+        <ion-button expand="block" fill="clear" size="small" @click="abrirMapa(revisao.dados)">
+          <ion-icon slot="start" :icon="mapOutline" /> Ajustar no mapa
+        </ion-button>
+      </template>
+      <ion-button expand="block" fill="clear" size="small" color="medium" class="voltar-busca" @click="revisao = null">Voltar à busca</ion-button>
+    </div>
+
+    <!-- 3. Busca -->
     <template v-else>
       <ion-searchbar
         ref="campo"
         v-model="texto"
         class="campo-busca"
-        placeholder="Digite o local (ex.: UniNorte, Arena da Floresta)"
+        placeholder="Nome ou endereço (ex.: UniNorte)"
         :debounce="0"
         show-cancel-button="never"
         @ionInput="aoDigitar"
@@ -24,15 +54,9 @@
       />
 
       <div class="resultados cartao">
-        <p v-if="cadastrados.length" class="grupo">Locais cadastrados</p>
-        <button v-for="l in cadastrados" :key="`c-${l.id}`" type="button" class="opcao opcao-cadastrado" @click="escolherCadastrado(l)">
-          <ion-icon :icon="bookmarkOutline" />
-          <span class="opcao-texto"><strong>{{ l.nome }}</strong><small v-if="l.endereco">{{ l.endereco }}</small></span>
-        </button>
-
         <template v-if="texto.trim().length >= 3">
           <p class="grupo">
-            {{ fonte === 'osm' ? 'Sugestões do OpenStreetMap' : 'Sugestões do Google' }}
+            {{ fonte === 'osm' ? 'Sugestões do OpenStreetMap' : 'Sugestões do Google Maps' }}
             <ion-spinner v-if="carregando" name="dots" />
           </p>
           <button
@@ -40,17 +64,28 @@
             :key="s.id"
             type="button"
             class="opcao opcao-sugestao"
-            :disabled="salvando"
-            @click="escolherSugestao(s)"
+            :disabled="conferindo"
+            @click="conferirSugestao(s)"
           >
             <ion-icon :icon="locationOutline" />
             <span class="opcao-texto"><strong>{{ s.nome }}</strong><small v-if="s.endereco">{{ s.endereco }}</small></span>
+            <span v-if="jaSalvoPeloNome(s)" class="marca-salvo">Já salvo</span>
           </button>
           <p v-if="!carregando && !sugestoes.length" class="vazio">{{ erroBusca || 'Nenhum lugar encontrado com esse nome.' }}</p>
         </template>
-        <p v-else-if="!cadastrados.length" class="vazio">Digite pelo menos 3 letras para buscar.</p>
 
-        <button type="button" class="opcao opcao-mapa" @click="abrirMapa">
+        <template v-if="cadastrados.length">
+          <p class="grupo">Já cadastrados no EventFlow</p>
+          <button v-for="l in cadastrados" :key="`c-${l.id}`" type="button" class="opcao opcao-cadastrado" @click="escolher(l)">
+            <ion-icon :icon="bookmarkOutline" />
+            <span class="opcao-texto"><strong>{{ l.nome }}</strong><small v-if="l.endereco">{{ l.endereco }}</small></span>
+          </button>
+        </template>
+
+        <p v-if="!texto.trim()" class="vazio">Digite o nome ou o endereço do local para buscar no Google Maps.</p>
+        <p v-else-if="texto.trim().length < 3 && !cadastrados.length" class="vazio">Digite pelo menos 3 letras.</p>
+
+        <button type="button" class="opcao opcao-mapa" @click="abrirMapa()">
           <ion-icon :icon="mapOutline" />
           <span class="opcao-texto"><strong>Não encontrou? Marcar no mapa</strong><small>Toque no ponto exato do local</small></span>
         </button>
@@ -93,9 +128,24 @@
             />
             <p class="ajuda">Aparece nos detalhes do evento para quem vai. Pode corrigir se precisar.</p>
           </div>
-          <ion-button expand="block" class="botao-grande usar-local" :disabled="salvando" @click="salvarDoMapa">
+
+          <!-- conferência: já existe um local salvo neste ponto? -->
+          <div v-if="existenteNoPonto" class="aviso-existente">
+            <ion-icon :icon="checkmarkCircle" />
+            <span>Já existe um local cadastrado aqui: <b>{{ existenteNoPonto.nome }}</b></span>
+          </div>
+          <ion-button v-if="existenteNoPonto" expand="block" class="botao-grande usar-local" @click="escolherDoMapa(existenteNoPonto)">
+            Usar “{{ existenteNoPonto.nome }}”
+          </ion-button>
+          <ion-button
+            expand="block"
+            class="botao-grande cadastrar-do-mapa"
+            :fill="existenteNoPonto ? 'outline' : 'solid'"
+            :disabled="salvando"
+            @click="salvarDoMapa"
+          >
             <ion-spinner v-if="salvando" name="crescent" />
-            <span v-else>Usar este local</span>
+            <span v-else>{{ existenteNoPonto ? 'Cadastrar como novo local' : 'Cadastrar local' }}</span>
           </ion-button>
         </div>
       </ion-content>
@@ -104,19 +154,24 @@
 </template>
 
 <script setup>
-// Campo "Local" do cadastro de evento: digitar e escolher.
-// Mostra primeiro os locais já cadastrados (sem gastar cota do Google), depois as sugestões
-// do Google (ou do OpenStreetMap) e, por último, "Marcar no mapa" para qualquer outro ponto.
-// Um lugar novo escolhido na lista vira um Local na API, com nome, endereço e coordenadas.
+// Campo "Onde" do cadastro de evento.
+// 1. A pessoa digita o nome ou o endereço e escolhe na lista do Google Maps (ou do
+//    OpenStreetMap, se o Google não responder), ou marca o ponto no mapa.
+// 2. O app confere se aquele lugar já está salvo no EventFlow (mesmo ponto, ou mesmo nome
+//    bem perto). Se já está, oferece "Usar este local"; se não está, mostra os dados e só
+//    salva quando a pessoa toca em "Cadastrar local".
+// Os locais cadastrados são os da API: é a eles que o evento fica ligado e aparece no mapa.
 import { computed, nextTick, reactive, ref } from 'vue'
 import {
   IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInput, IonModal, IonSearchbar, IonSpinner, IonTitle, IonToolbar,
 } from '@ionic/vue'
-import { bookmarkOutline, locateOutline, location, locationOutline, mapOutline } from 'ionicons/icons'
+import {
+  alertCircle, bookmarkOutline, checkmarkCircle, locateOutline, location, locationOutline, mapOutline,
+} from 'ionicons/icons'
 import { Geolocation } from '@capacitor/geolocation'
 import MapaSeletor from '@/components/MapaSeletor.vue'
 import { api } from '@/services/api'
-import { avisar, avisarErro } from '@/services/avisos'
+import { avisar, avisarErro, avisarSucesso } from '@/services/avisos'
 import { buscarLugares, detalharLugar, distanciaMetros, enderecoAutomatico, normalizar } from '@/services/lugares'
 
 const props = defineProps({
@@ -131,7 +186,9 @@ const sugestoes = ref([])
 const fonte = ref('google')
 const carregando = ref(false)
 const erroBusca = ref('')
+const conferindo = ref(false)
 const salvando = ref(false)
+const revisao = ref(null) // { existente: local | null, dados: { nome, endereco, latitude, longitude } }
 const mapaAberto = ref(false)
 const localizando = ref(false)
 const campo = ref(null)
@@ -140,17 +197,32 @@ const novo = reactive({ nome: '', endereco: '', latitude: null, longitude: null 
 
 const selecionado = computed(() => props.locais.find((l) => l.id === props.modelValue) ?? null)
 
-// Locais já cadastrados que combinam com o texto (sem texto: os primeiros da lista).
+// Locais já salvos que combinam com o texto digitado (nome ou endereço).
 const cadastrados = computed(() => {
   const t = normalizar(texto.value)
-  const lista = t ? props.locais.filter((l) => normalizar(`${l.nome} ${l.endereco || ''}`).includes(t)) : props.locais
-  return lista.slice(0, t ? 4 : 5)
+  if (t.length < 2) return []
+  return props.locais.filter((l) => normalizar(`${l.nome} ${l.endereco || ''}`).includes(t)).slice(0, 4)
 })
+
+/** Mesmo lugar já salvo: até 25 m, ou até 150 m com o mesmo nome. */
+function localSalvo(dados) {
+  if (dados?.latitude == null) return null
+  let melhor = null
+  for (const l of props.locais) {
+    const d = distanciaMetros(l, dados)
+    const mesmoNome = normalizar(l.nome) === normalizar(dados.nome)
+    if ((d < 25 || (mesmoNome && d < 150)) && (!melhor || d < melhor.d)) melhor = { l, d }
+  }
+  return melhor?.l ?? null
+}
+
+// Só pelo nome, para marcar na lista do Google o que provavelmente já está salvo.
+const jaSalvoPeloNome = (s) => props.locais.some((l) => normalizar(l.nome) === normalizar(s.nome))
 
 async function abrirBusca() {
   buscando.value = true
-  texto.value = ''
-  sugestoes.value = []
+  revisao.value = null
+  limpar()
   await nextTick()
   campo.value?.$el?.setFocus?.()
 }
@@ -196,38 +268,37 @@ function limpar() {
 function escolher(local) {
   emit('update:modelValue', local.id)
   buscando.value = false
+  revisao.value = null
   limpar()
 }
 
-function escolherCadastrado(local) {
-  escolher(local)
-}
-
-/** Reaproveita um local já cadastrado no mesmo ponto (até 80 m) em vez de duplicar. */
-function localParecido(dados) {
-  return props.locais.find(
-    (l) => distanciaMetros(l, dados) < 80 && (normalizar(l.nome) === normalizar(dados.nome) || distanciaMetros(l, dados) < 15),
-  )
-}
-
-async function criarOuReaproveitar(dados) {
-  const existente = localParecido(dados)
-  if (existente) return existente
-  const local = await api.criarLocal({
-    nome: dados.nome.trim().slice(0, 120),
-    latitude: Number(dados.latitude.toFixed(6)),
-    longitude: Number(dados.longitude.toFixed(6)),
-    endereco: dados.endereco ? dados.endereco.slice(0, 255) : null,
-  })
-  emit('criado', local)
-  return local
-}
-
-async function escolherSugestao(s) {
-  salvando.value = true
+/** Escolheu um lugar do Google: confere se já está salvo antes de qualquer cadastro. */
+async function conferirSugestao(s) {
+  conferindo.value = true
   try {
     const dados = await detalharLugar(s)
-    escolher(await criarOuReaproveitar(dados))
+    revisao.value = { existente: localSalvo(dados), dados: { ...dados, endereco: dados.endereco || '' } }
+  } catch (erro) {
+    avisarErro(erro)
+  } finally {
+    conferindo.value = false
+  }
+}
+
+async function cadastrar(dados) {
+  if ((dados.nome || '').trim().length < 2) return avisar('Informe o nome do local.')
+  salvando.value = true
+  try {
+    const local = await api.criarLocal({
+      nome: dados.nome.trim().slice(0, 120),
+      latitude: Number(dados.latitude.toFixed(6)),
+      longitude: Number(dados.longitude.toFixed(6)),
+      endereco: (dados.endereco || '').trim().slice(0, 255) || null,
+    })
+    emit('criado', local)
+    avisarSucesso(`Local “${local.nome}” cadastrado.`)
+    mapaAberto.value = false
+    escolher(local)
   } catch (erro) {
     avisarErro(erro)
   } finally {
@@ -235,13 +306,16 @@ async function escolherSugestao(s) {
   }
 }
 
-function abrirMapa() {
-  Object.assign(novo, { nome: texto.value.trim(), endereco: '', latitude: null, longitude: null })
+// ---------- Marcar no mapa ----------
+const buscaEndereco = enderecoAutomatico(novo)
+const existenteNoPonto = computed(() => localSalvo(novo))
+
+function abrirMapa(dados = null) {
+  Object.assign(novo, dados
+    ? { nome: dados.nome, endereco: dados.endereco || '', latitude: dados.latitude, longitude: dados.longitude }
+    : { nome: texto.value.trim(), endereco: '', latitude: null, longitude: null })
   mapaAberto.value = true
 }
-
-// Ao marcar o ponto, o endereço (rua, número, bairro) é buscado sozinho.
-const buscaEndereco = enderecoAutomatico(novo)
 
 function marcarPonto(lat, lng) {
   novo.latitude = lat
@@ -262,19 +336,15 @@ async function minhaLocalizacao() {
   }
 }
 
-async function salvarDoMapa() {
+function escolherDoMapa(local) {
+  mapaAberto.value = false
+  escolher(local)
+}
+
+function salvarDoMapa() {
   if (novo.nome.trim().length < 2) return avisar('Informe o nome do local.')
   if (novo.latitude === null) return avisar('Toque no mapa para marcar onde fica o local.')
-  salvando.value = true
-  try {
-    const local = await criarOuReaproveitar({ ...novo, endereco: novo.endereco.trim() || null })
-    mapaAberto.value = false
-    escolher(local)
-  } catch (erro) {
-    avisarErro(erro)
-  } finally {
-    salvando.value = false
-  }
+  return cadastrar({ ...novo })
 }
 </script>
 
@@ -416,5 +486,77 @@ async function salvarDoMapa() {
   --padding-end: 0;
   height: 28px;
   font-size: 13px;
+}
+
+.revisao {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.selo-revisao {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.ja-salvo .selo-revisao {
+  background: #ddf6f2;
+  color: #0b6e64;
+}
+.novo-local .selo-revisao {
+  background: #fff3d1;
+  color: #7a5200;
+}
+.revisao-nome {
+  font-size: 17px;
+}
+.revisao-endereco {
+  font-size: 13px;
+  color: var(--ion-color-medium);
+}
+.revisao .rotulo {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ef-tinta-2, #554c6b);
+}
+.coordenadas {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ion-color-medium);
+  font-variant-numeric: tabular-nums;
+}
+.revisao .botao-grande {
+  margin-top: 6px;
+}
+.marca-salvo {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #ddf6f2;
+  color: #0b6e64;
+  font-size: 11px;
+  font-weight: 800;
+}
+.aviso-existente {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ddf6f2;
+  color: #0b6e64;
+  font-size: 14px;
+}
+.aviso-existente ion-icon {
+  font-size: 20px;
+  flex-shrink: 0;
 }
 </style>

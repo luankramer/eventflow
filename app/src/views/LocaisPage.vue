@@ -7,6 +7,9 @@
         </ion-buttons>
         <ion-title>Locais</ion-title>
       </ion-toolbar>
+      <ion-toolbar v-if="locais.length" class="barra-filtro">
+        <ion-searchbar v-model="filtro" class="filtro-locais" placeholder="Filtrar por nome ou endereço" :debounce="0" />
+      </ion-toolbar>
     </ion-header>
 
     <ion-content class="ion-padding">
@@ -16,8 +19,12 @@
 
       <div v-if="carregando && !locais.length" class="centro"><ion-spinner name="crescent" /></div>
 
-      <ion-list v-if="locais.length" class="lista-cartao" lines="full">
-        <ion-item v-for="l in locais" :key="l.id" button :detail="true" :router-link="`/locais/${l.id}/editar`">
+      <p v-if="locais.length" class="contagem">
+        {{ filtro.trim() ? `${filtrados.length} de ${locais.length} locais` : `${locais.length} locais cadastrados` }} · toque para editar
+      </p>
+
+      <ion-list v-if="filtrados.length" class="lista-cartao" lines="full">
+        <ion-item v-for="l in filtrados" :key="l.id" class="item-local" button :detail="true" :router-link="`/locais/${l.id}/editar`">
           <div slot="start" class="bolinha"><ion-icon :icon="location" /></div>
           <ion-label>
             <h2>{{ l.nome }}</h2>
@@ -26,6 +33,11 @@
           </ion-label>
         </ion-item>
       </ion-list>
+
+      <div v-if="locais.length && !filtrados.length" class="vazio">
+        <h3>Nenhum local encontrado</h3>
+        <p>Nenhum local com “{{ filtro.trim() }}” no nome ou no endereço.</p>
+      </div>
 
       <div v-if="!carregando && !locais.length" class="vazio">
         <div class="vazio-icone"><ion-icon :icon="mapOutline" /></div>
@@ -44,17 +56,25 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
   IonBackButton, IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel,
-  IonList, IonPage, IonRefresher, IonRefresherContent, IonSpinner, IonTitle, IonToolbar, onIonViewWillEnter,
+  IonList, IonPage, IonRefresher, IonRefresherContent, IonSearchbar, IonSpinner, IonTitle, IonToolbar, onIonViewWillEnter,
 } from '@ionic/vue'
 import { add, location, mapOutline } from 'ionicons/icons'
 import { api } from '@/services/api'
 import { avisarErro } from '@/services/avisos'
+import { normalizar } from '@/services/lugares'
 
 const locais = ref([])
 const carregando = ref(true)
+const filtro = ref('')
+
+// Filtro por nome ou endereço, sem diferenciar acentos e maiúsculas.
+const filtrados = computed(() => {
+  const t = normalizar(filtro.value)
+  return t ? locais.value.filter((l) => normalizar(`${l.nome} ${l.endereco || ''}`).includes(t)) : locais.value
+})
 
 async function carregar() {
   carregando.value = true
@@ -76,6 +96,15 @@ onIonViewWillEnter(carregar)
 </script>
 
 <style scoped>
+.barra-filtro {
+  --padding-start: 8px;
+  --padding-end: 8px;
+}
+.contagem {
+  margin: 0 4px 10px;
+  font-size: 13px;
+  color: var(--ion-color-medium);
+}
 .centro {
   display: grid;
   place-items: center;

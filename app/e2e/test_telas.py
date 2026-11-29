@@ -56,10 +56,16 @@ ENDERECO_SIMULADO = json.dumps({"features": [{"geometry": {"coordinates": [-67.8
     "street": "Rua Rio Grande do Sul", "housenumber": "309", "district": "Centro", "city": "Rio Branco", "state": "Acre"}}]})
 
 
+BUSCA_SIMULADA = json.dumps({"features": [{"geometry": {"coordinates": [-67.8099, -9.9741]}, "properties": {
+    "name": "Teatro Plácido de Castro", "street": "Avenida Getúlio Vargas", "district": "Centro", "city": "Rio Branco",
+    "state": "Acre", "osm_type": "W", "osm_id": 1}}]})
+
+
 def simular_busca_de_lugares(pg):
     """Sem rede externa nos testes: o OpenStreetMap (Photon) responde com dados fixos."""
     def responder(route):
-        corpo = ENDERECO_SIMULADO if "/reverse" in route.request.url else '{"features":[]}'
+        url = route.request.url
+        corpo = ENDERECO_SIMULADO if "/reverse" in url else BUSCA_SIMULADA if "teatro" in url.lower() else '{"features":[]}'
         route.fulfill(status=200, content_type="application/json", body=corpo)
     pg.route("https://photon.komoot.io/**", responder)
 
@@ -299,8 +305,54 @@ def test_local_do_evento_busca_cadastrados_e_marca_no_mapa(pagina):
     endereco = pagina.locator("#endereco-novo-local input")
     expect(endereco).to_have_value("Rua Rio Grande do Sul, 309 - Centro - Rio Branco - Acre")  # veio do mapa
     expect(pagina.locator("#nome-novo-local input")).to_have_value("Quadra da Vila Acre")  # nome digitado é mantido
-    pagina.locator("ion-modal .usar-local").click()
+    expect(pagina.locator("ion-modal .aviso-existente")).to_have_count(0)  # ninguém cadastrou este ponto ainda
+    pagina.locator("ion-modal .cadastrar-do-mapa").click()
     expect(pagina.locator(".escolhido strong")).to_have_text("Quadra da Vila Acre")
     with urllib.request.urlopen(API + "/locais") as r:
         novo = next(l for l in json.load(r) if l["nome"] == "Quadra da Vila Acre")
     assert novo["endereco"] == "Rua Rio Grande do Sul, 309 - Centro - Rio Branco - Acre"
+
+
+def test_lugar_do_mapa_confere_se_ja_esta_salvo_antes_de_cadastrar(pagina):
+    simular_busca_de_lugares(pagina)
+    entrar(pagina)
+    with urllib.request.urlopen(API + "/locais") as r:
+        antes = len(json.load(r))
+    pagina.goto(APP + "/eventos/novo")
+    pagina.locator(".busca-local ion-searchbar input").fill("teatro placido")
+    sugestao = pagina.locator(".opcao-sugestao", has_text="Teatro Plácido de Castro")
+    expect(sugestao).to_be_visible()
+    sugestao.click()
+
+    # ainda não está salvo: mostra os dados e só cadastra com o botão
+    revisao = pagina.locator(".revisao")
+    expect(revisao.locator(".selo-revisao")).to_have_text("Local ainda não cadastrado")
+    expect(pagina.locator("#revisao-endereco input")).to_have_value("Avenida Getúlio Vargas · Centro · Rio Branco · Acre")
+    with urllib.request.urlopen(API + "/locais") as r:
+        assert len(json.load(r)) == antes  # nada foi salvo sem confirmar
+    revisao.locator(".cadastrar-local").click()
+    expect(pagina.locator(".escolhido strong")).to_have_text("Teatro Plácido de Castro")
+
+    # a mesma busca agora encontra o local salvo e não cadastra de novo
+    pagina.locator(".escolhido .trocar").click()
+    pagina.locator(".busca-local ion-searchbar input").fill("teatro placido")
+    expect(pagina.locator(".opcao-sugestao .marca-salvo")).to_have_text("Já salvo")
+    pagina.locator(".opcao-sugestao").first.click()
+    expect(pagina.locator(".revisao .selo-revisao")).to_have_text("Já cadastrado no EventFlow")
+    pagina.locator(".revisao .usar-existente").click()
+    expect(pagina.locator(".escolhido strong")).to_have_text("Teatro Plácido de Castro")
+    with urllib.request.urlopen(API + "/locais") as r:
+        assert len(json.load(r)) == antes + 1
+
+
+def test_lista_de_locais_filtra_e_abre_para_editar(pagina):
+    entrar(pagina)
+    pagina.goto(APP + "/locais")
+    expect(pagina.locator(".item-local").first).to_be_visible()
+    total = pagina.locator(".item-local").count()
+    pagina.locator(".filtro-locais input").fill("matern")
+    expect(pagina.locator(".item-local")).to_have_count(1)
+    expect(pagina.locator(".contagem")).to_contain_text(f"1 de {total} locais")
+    pagina.locator(".item-local").first.click()
+    pagina.wait_for_url(lambda u: u.endswith("/editar"))
+    expect(pagina.locator("ion-input").first.locator("input")).to_have_value("Parque da Maternidade")
