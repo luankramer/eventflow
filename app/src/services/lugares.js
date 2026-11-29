@@ -4,6 +4,7 @@
 // 2. Se o Google não estiver disponível (sem chave, chave recusada ou cota diária esgotada),
 //    usa o Photon, busca gratuita sobre os dados do OpenStreetMap.
 // A busca é puxada para perto de Rio Branco, mas aceita qualquer lugar.
+import { reactive } from 'vue'
 import { CENTRO_PADRAO, obterGoogle } from './mapa'
 
 const RAIO_PREFERIDO_M = 30000
@@ -100,4 +101,76 @@ async function buscarNoOsm(termo) {
       ref: { nome, endereco: endereco || null, latitude: f.geometry.coordinates[1], longitude: f.geometry.coordinates[0] },
     }
   })
+}
+
+// ---------------------------------------------------------------- endereço de um ponto
+// Ao tocar no mapa, o app descobre o endereço daquele ponto (geocodificação reversa):
+// primeiro pelo Google (Geocoder, mesma chave do mapa); sem Google, pelo Photon/OpenStreetMap.
+let geocoderIndisponivel = false
+
+/** Endereço legível do ponto: { endereco, nome } (nome = estabelecimento ou rua, quando houver), ou null. */
+export async function enderecoDoPonto(lat, lng) {
+  if (!geocoderIndisponivel) {
+    try {
+      const r = await enderecoNoGoogle(lat, lng)
+      if (r) return r
+    } catch {
+      geocoderIndisponivel = true
+    }
+  }
+  try {
+    return await enderecoNoOsm(lat, lng)
+  } catch {
+    return null
+  }
+}
+
+async function enderecoNoGoogle(lat, lng) {
+  const google = await obterGoogle()
+  if (!google?.maps?.importLibrary) return null
+  const { Geocoder } = await google.maps.importLibrary('geocoding')
+  const { results } = await new Geocoder().geocode({ location: { lat, lng }, language: 'pt-BR', region: 'br' })
+  const melhor = results?.[0]
+  if (!melhor) return null
+  const rua = melhor.address_components?.find((c) => c.types.includes('route'))?.long_name
+  return { endereco: melhor.formatted_address.replace(/, Brazil$|, Brasil$/, ''), nome: rua || null }
+}
+
+async function enderecoNoOsm(lat, lng) {
+  const resposta = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=1`)
+  if (!resposta.ok) return null
+  const p = (await resposta.json()).features?.[0]?.properties
+  if (!p) return null
+  const rua = p.street && [p.street, p.housenumber].filter(Boolean).join(', ')
+  const partes = [rua, p.district || p.locality, p.city, p.state].filter(Boolean)
+  // um ponto de interesse (praça, escola...) vem com "name"; uma rua vem como "street"
+  const nome = p.name && p.name !== p.street ? p.name : p.street || null
+  return partes.length ? { endereco: [...new Set(partes)].join(' - '), nome } : null
+}
+
+/**
+ * Preenche o endereço de um formulário quando o ponto muda.
+ * Não apaga o que a pessoa digitou à mão; só substitui o que o próprio app preencheu.
+ */
+export function enderecoAutomatico(form, campoNome = 'nome') {
+  let ultimoAutomatico = ''
+  let pedidoAtual = 0
+  const estado = reactive({ buscando: false })
+  return {
+    estado,
+    async atualizar(lat, lng) {
+      const pedido = ++pedidoAtual
+      estado.buscando = true
+      const r = await enderecoDoPonto(lat, lng)
+      if (pedido !== pedidoAtual) return
+      estado.buscando = false
+      if (!r) return
+      const atual = (form.endereco || '').trim()
+      if (!atual || atual === ultimoAutomatico) {
+        form.endereco = r.endereco
+        ultimoAutomatico = r.endereco
+      }
+      if (!(form[campoNome] || '').trim() && r.nome) form[campoNome] = r.nome
+    },
+  }
 }

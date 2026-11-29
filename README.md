@@ -56,6 +56,7 @@ O campo **Local** do cadastro de evento usa a busca de lugares do Google (Places
 - **Economia de cota:** a chave gratuita (Maps Demo Key) tem um limite diário de chamadas. O app só consulta o Google depois que a pessoa para de digitar, a partir de 3 letras, e mostra primeiro os locais já cadastrados, que não gastam cota.
 - **Reserva:** se o Google recusar (sem chave, chave inválida ou cota do dia esgotada), as sugestões passam a vir do OpenStreetMap ([Photon](https://photon.komoot.io)), que é gratuito.
 - **Sem duplicar:** escolher de novo um lugar que já está cadastrado no mesmo ponto reaproveita o local existente.
+- **Endereço automático:** ao tocar no mapa (em "Marcar no mapa" ou no cadastro de local), o app busca sozinho o endereço daquele ponto (rua, número, bairro e cidade), pelo Geocoder do Google ou, sem ele, pelo OpenStreetMap. Se o nome estiver vazio, ele recebe o nome da rua ou do lugar. O endereço continua opcional e pode ser corrigido. Ele aparece nos detalhes do evento para quem vai.
 
 ## Administração (ADM)
 

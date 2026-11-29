@@ -83,8 +83,15 @@
             <MapaSeletor ref="seletor" :latitude="novo.latitude" :longitude="novo.longitude" :altura="300" @mudar="marcarPonto" />
           </div>
           <div>
-            <label class="rotulo" for="endereco-novo-local">Endereço (opcional)</label>
-            <ion-input id="endereco-novo-local" v-model="novo.endereco" fill="outline" placeholder="Rua, número, bairro" :maxlength="255" />
+            <label class="rotulo" for="endereco-novo-local">Endereço <span class="leve">(preenchido pelo mapa)</span></label>
+            <ion-input
+              id="endereco-novo-local"
+              v-model="novo.endereco"
+              fill="outline"
+              :placeholder="buscaEndereco.estado.buscando ? 'Buscando o endereço…' : 'Toque no mapa para preencher'"
+              :maxlength="255"
+            />
+            <p class="ajuda">Aparece nos detalhes do evento para quem vai. Pode corrigir se precisar.</p>
           </div>
           <ion-button expand="block" class="botao-grande usar-local" :disabled="salvando" @click="salvarDoMapa">
             <ion-spinner v-if="salvando" name="crescent" />
@@ -110,7 +117,7 @@ import { Geolocation } from '@capacitor/geolocation'
 import MapaSeletor from '@/components/MapaSeletor.vue'
 import { api } from '@/services/api'
 import { avisar, avisarErro } from '@/services/avisos'
-import { buscarLugares, detalharLugar, distanciaMetros, normalizar } from '@/services/lugares'
+import { buscarLugares, detalharLugar, distanciaMetros, enderecoAutomatico, normalizar } from '@/services/lugares'
 
 const props = defineProps({
   modelValue: { type: Number, default: null },
@@ -233,9 +240,13 @@ function abrirMapa() {
   mapaAberto.value = true
 }
 
+// Ao marcar o ponto, o endereço (rua, número, bairro) é buscado sozinho.
+const buscaEndereco = enderecoAutomatico(novo)
+
 function marcarPonto(lat, lng) {
   novo.latitude = lat
   novo.longitude = lng
+  buscaEndereco.atualizar(lat, lng)
 }
 
 async function minhaLocalizacao() {
@@ -379,6 +390,15 @@ async function salvarDoMapa() {
 .vazio {
   margin: 4px 14px 8px;
   font-size: 13px;
+  color: var(--ion-color-medium);
+}
+.leve {
+  font-weight: 500;
+  color: var(--ion-color-medium);
+}
+.ajuda {
+  margin: 6px 2px 0;
+  font-size: 12px;
   color: var(--ion-color-medium);
 }
 .formulario-mapa {

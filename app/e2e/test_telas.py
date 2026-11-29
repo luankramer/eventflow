@@ -52,6 +52,18 @@ def pagina(navegador):
     assert not erros, erros
 
 
+ENDERECO_SIMULADO = json.dumps({"features": [{"geometry": {"coordinates": [-67.81, -9.97]}, "properties": {
+    "street": "Rua Rio Grande do Sul", "housenumber": "309", "district": "Centro", "city": "Rio Branco", "state": "Acre"}}]})
+
+
+def simular_busca_de_lugares(pg):
+    """Sem rede externa nos testes: o OpenStreetMap (Photon) responde com dados fixos."""
+    def responder(route):
+        corpo = ENDERECO_SIMULADO if "/reverse" in route.request.url else '{"features":[]}'
+        route.fulfill(status=200, content_type="application/json", body=corpo)
+    pg.route("https://photon.komoot.io/**", responder)
+
+
 def entrar(pg, email="teste@eventflow.com", senha="123456"):
     pg.goto(APP + "/login")
     pg.locator("ion-input").nth(0).locator("input").fill(email)
@@ -154,7 +166,8 @@ def test_so_o_dono_ve_editar_e_excluir(pagina):
 
 
 # ---------- Locais e categorias ----------
-def test_cadastro_de_local_preenche_coordenadas_ao_tocar_no_mapa(pagina):
+def test_cadastro_de_local_preenche_coordenadas_e_endereco_ao_tocar_no_mapa(pagina):
+    simular_busca_de_lugares(pagina)
     entrar(pagina)
     pagina.goto(APP + "/locais/novo")
     mapa = pagina.locator(".mapa-seletor")
@@ -163,6 +176,8 @@ def test_cadastro_de_local_preenche_coordenadas_ao_tocar_no_mapa(pagina):
     mapa.click(position={"x": 200, "y": 110})
     expect(pagina.locator("#lat input")).not_to_have_value("")
     expect(pagina.locator("#lng input")).not_to_have_value("")
+    expect(pagina.locator("#endereco input")).to_have_value("Rua Rio Grande do Sul, 309 - Centro - Rio Branco - Acre")
+    expect(pagina.locator("ion-input").first.locator("input")).to_have_value("Rua Rio Grande do Sul")  # nome vazio ganha a rua
 
 
 def test_lista_de_categorias_mostra_as_do_exemplo(pagina):
@@ -262,7 +277,7 @@ def test_adm_bloqueia_usuario_e_edita_palavras(pagina):
 
 # ---------- Local do evento: digitar, escolher ou marcar no mapa ----------
 def test_local_do_evento_busca_cadastrados_e_marca_no_mapa(pagina):
-    pagina.route("https://photon.komoot.io/**", lambda r: r.fulfill(status=200, content_type="application/json", body='{"features":[]}'))
+    simular_busca_de_lugares(pagina)
     entrar(pagina)
     pagina.goto(APP + "/eventos/novo")
     busca = pagina.locator(".busca-local ion-searchbar input")
@@ -281,7 +296,11 @@ def test_local_do_evento_busca_cadastrados_e_marca_no_mapa(pagina):
     expect(pagina.locator("#nome-novo-local input")).to_have_value("Quadra da Vila Acre")
     pagina.wait_for_timeout(800)
     mapa.click(position={"x": 160, "y": 120})
+    endereco = pagina.locator("#endereco-novo-local input")
+    expect(endereco).to_have_value("Rua Rio Grande do Sul, 309 - Centro - Rio Branco - Acre")  # veio do mapa
+    expect(pagina.locator("#nome-novo-local input")).to_have_value("Quadra da Vila Acre")  # nome digitado é mantido
     pagina.locator("ion-modal .usar-local").click()
     expect(pagina.locator(".escolhido strong")).to_have_text("Quadra da Vila Acre")
     with urllib.request.urlopen(API + "/locais") as r:
-        assert "Quadra da Vila Acre" in [l["nome"] for l in json.load(r)]
+        novo = next(l for l in json.load(r) if l["nome"] == "Quadra da Vila Acre")
+    assert novo["endereco"] == "Rua Rio Grande do Sul, 309 - Centro - Rio Branco - Acre"

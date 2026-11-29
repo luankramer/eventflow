@@ -39,8 +39,15 @@
         </div>
 
         <div>
-          <label class="rotulo" for="endereco">Endereço (opcional)</label>
-          <ion-input id="endereco" v-model="form.endereco" fill="outline" placeholder="Rua, número, bairro" :maxlength="255" />
+          <label class="rotulo" for="endereco">Endereço <span class="leve">(preenchido pelo mapa)</span></label>
+          <ion-input
+            id="endereco"
+            v-model="form.endereco"
+            fill="outline"
+            :placeholder="buscaEndereco.estado.buscando ? 'Buscando o endereço…' : 'Toque no mapa para preencher'"
+            :maxlength="255"
+          />
+          <p class="ajuda">Aparece nos detalhes do evento para quem vai. Pode corrigir se precisar.</p>
         </div>
 
         <ion-button type="submit" expand="block" class="botao-grande" :disabled="salvando || carregando">
@@ -68,6 +75,7 @@ import { api } from '@/services/api'
 import { voltarPara } from '@/services/navegacao'
 import { avisar, avisarErro, avisarSucesso, confirmar } from '@/services/avisos'
 import MapaSeletor from '@/components/MapaSeletor.vue'
+import { enderecoAutomatico } from '@/services/lugares'
 
 const route = useRoute()
 const ionRouter = useIonRouter()
@@ -85,9 +93,13 @@ const numero = (v) => {
   return String(v ?? '').trim() === '' || !Number.isFinite(n) ? null : n
 }
 
+// Ao escolher o ponto, o endereço (rua, número, bairro) é buscado sozinho.
+const buscaEndereco = enderecoAutomatico(form)
+
 function definirPosicao(lat, lng) {
   form.latitude = lat.toFixed(6)
   form.longitude = lng.toFixed(6)
+  buscaEndereco.atualizar(lat, lng)
 }
 
 async function usarMinhaLocalizacao() {
@@ -165,5 +177,14 @@ async function excluir() {
   --padding-end: 0;
   height: 28px;
   font-size: 13px;
+}
+.leve {
+  font-weight: 500;
+  color: var(--ion-color-medium);
+}
+.ajuda {
+  margin: 6px 2px 0;
+  font-size: 12px;
+  color: var(--ion-color-medium);
 }
 </style>
