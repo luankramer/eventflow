@@ -43,7 +43,7 @@ A API passou por uma revisão de segurança com **34 testes de ataque automatiza
 
 ## Testes
 
-**76 testes automatizados** rodam no GitHub Actions a cada push: 56 da API (funcionalidades, segurança, administração e dados de exemplo, num PostgreSQL 16) e 20 de tela, com o app aberto num navegador em tamanho de celular. Casos de teste por critério da avaliação e como rodar: [TESTES.md](TESTES.md).
+**89 testes automatizados** rodam no GitHub Actions a cada push: 56 da API (funcionalidades, segurança, administração e dados de exemplo, num PostgreSQL 16), 20 de tela e 13 de erro (servidor fora do ar, sessão vencida, formulário incompleto e outros), com o app aberto num navegador em tamanho de celular. Casos de teste por critério da avaliação e como rodar: [TESTES.md](TESTES.md).
 
 ```bash
 cd api && pip install -r requirements-dev.txt && pytest --cov=app   # 56 testes da API

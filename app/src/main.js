@@ -22,11 +22,18 @@ import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/figtree'
 import './theme.css'
 
-// Se o token expirar ou ficar inválido, a API responde 401: limpa a sessão e volta ao login.
-definirAoPerderSessao(async () => {
-  await limparSessao()
-  await router.replace('/login')
-  avisar('Sua sessão expirou. Entre novamente.')
+// Token vencido ou inválido (401) ou conta bloqueada pelo ADM: limpa a sessão e volta ao login.
+let saindo = false
+definirAoPerderSessao(async (motivo) => {
+  if (saindo) return // vários pedidos podem falhar juntos: avisa uma vez só
+  saindo = true
+  try {
+    await limparSessao()
+    await router.replace('/login')
+    avisar(motivo === 'bloqueada' ? 'Sua conta foi bloqueada pelo administrador.' : 'Sua sessão expirou. Entre novamente.')
+  } finally {
+    setTimeout(() => (saindo = false), 1500)
+  }
 })
 
 const app = createApp(App)

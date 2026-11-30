@@ -1,6 +1,6 @@
 # Testes — EventFlow
 
-O projeto tem **76 testes automatizados**, que rodam sozinhos no GitHub Actions a cada push (workflow [Testes](.github/workflows/testes.yml)):
+O projeto tem **89 testes automatizados**, que rodam sozinhos no GitHub Actions a cada push (workflow [Testes](.github/workflows/testes.yml)):
 
 | Conjunto | Arquivo | Testes | O que cobre |
 |---|---|---|---|
@@ -9,8 +9,29 @@ O projeto tem **76 testes automatizados**, que rodam sozinhos no GitHub Actions 
 | Administração e encerrados | `api/tests/test_admin.py` | 15 | Conta ADM, filtro de diretrizes, denúncias, ocultar, excluir, bloquear, palavras proibidas, eventos encerrados |
 | Dados de exemplo | `api/tests/test_dados_exemplo.py` | 3 | Carga da demonstração, sem duplicar, conta de teste dona dos eventos |
 | Telas do app (ponta a ponta) | `app/e2e/test_telas.py` | 20 | O app aberto num navegador em tamanho de celular, conversando com a API |
+| Testes de erro do app | `app/e2e/test_erros.py` | 13 | Servidor fora do ar, erro interno (500), sessão vencida, conta bloqueada durante o uso, força bruta, formulário incompleto, dado recusado pela API, exclusão bloqueada, evento e página inexistentes |
 
 A cobertura de código da API passa de **90%** (relatório completo no resumo de cada execução do workflow). O pipeline também audita as dependências (`pip-audit` e `npm audit`) e gera o APK (workflow [Gerar APK](.github/workflows/apk.yml)).
+
+## Testes de erro
+
+Além dos erros que a API devolve (401, 403, 404, 409, 413, 422 e 429, cobertos pelos testes da API), o arquivo `app/e2e/test_erros.py` provoca falhas de propósito no app e confere o que a pessoa vê:
+
+| Situação | O que o app faz |
+|---|---|
+| Servidor fora do ar ou sem internet | Avisa "Não foi possível conectar ao servidor"; a tela não trava e volta a funcionar quando o servidor responde |
+| Erro interno do servidor (500) | Avisa "O servidor teve um problema e não concluiu o pedido" |
+| Login sem servidor | Avisa e mantém o botão Entrar ativo para tentar de novo |
+| Sessão vencida (token expirado) | Volta ao login com "Sua sessão expirou" e apaga a sessão do aparelho |
+| Conta bloqueada pelo ADM durante o uso | Volta ao login com "Sua conta foi bloqueada pelo administrador" |
+| Várias senhas erradas | Mostra "Muitas tentativas de login" (bloqueio de 15 min) |
+| Evento sem nome, categoria ou local | Diz o que falta e não perde o que já foi digitado |
+| Local sem ponto no mapa | Pede para tocar no mapa e não salva |
+| Latitude impossível (ex.: 95) | Mostra o motivo que a API deu e não salva |
+| Excluir categoria usada por eventos | Explica que está em uso e não exclui |
+| Evento ou página que não existe | Avisa "Evento não encontrado" ou volta para a lista |
+
+Todos os testes também falham se a página tiver qualquer erro de JavaScript, ou seja, se o app "quebrar".
 
 ## Como rodar no computador
 
@@ -26,7 +47,7 @@ pytest -v --cov=app
 cd api && DATABASE_URL=sqlite:///./e2e.db SEED_DEMO=true ADMIN_SENHA=senha-adm-dos-testes uvicorn app.main:app --port 8000
 cd app && VITE_API_URL=http://localhost:8000 npx vite build && npx vite preview --port 4173
 pip install pytest playwright && python -m playwright install chromium
-pytest app/e2e -v
+pytest app/e2e -v   # telas + testes de erro
 ```
 
 ## Casos de teste por critério da avaliação

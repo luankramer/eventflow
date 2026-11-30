@@ -29,6 +29,8 @@ function mensagemDoErro(corpo, status) {
       })
       .join('\n')
   }
+  if (status >= 500) return 'O servidor teve um problema e não concluiu o pedido. Tente de novo em instantes.'
+  if (status === 404) return 'Não encontrado. Pode ter sido excluído; atualize a tela.'
   return `Erro ${status} ao falar com o servidor.`
 }
 
@@ -63,9 +65,9 @@ async function requisicao(metodo, caminho, { corpo, formData } = {}) {
   }
 
   if (!resposta.ok) {
-    if (resposta.status === 401 && sessao.token) aoPerderSessao()
+    if (resposta.status === 401 && sessao.token) aoPerderSessao('expirou')
     // conta bloqueada pelo ADM: encerra a sessão salva no aparelho
-    if (resposta.status === 403 && dados?.detail === 'Conta bloqueada pelo administrador.' && sessao.token) aoPerderSessao()
+    if (resposta.status === 403 && dados?.detail === 'Conta bloqueada pelo administrador.' && sessao.token) aoPerderSessao('bloqueada')
     throw new ErroApi(mensagemDoErro(dados, resposta.status), resposta.status)
   }
   return dados
